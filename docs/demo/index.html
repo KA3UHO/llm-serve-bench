@@ -46,8 +46,9 @@
       <h2 id="questions-title">Запросы к учебному договору</h2>
       <div id="examples" class="stack"></div>
       <p class="meta">В опубликованном демо показаны записи ответов реального сервиса.</p>
-      <form id="live" class="stack" hidden>
-        <h2>Запрос к локальной модели</h2>
+      <form id="live" class="stack">
+        <h2 id="upload-title">Свой документ</h2>
+        <p id="upload-hint" class="meta">Поиск по тексту и распознавание сканов работают в браузере. Файл до 20 МБ и запрос остаются на вашем устройстве.</p>
         <label for="document">Файл PDF, PNG или JPEG</label>
         <input id="document" name="file" type="file" accept=".pdf,.png,.jpg,.jpeg" required>
         <label for="prompt">Запрос</label>
@@ -60,7 +61,7 @@
       <p id="status" class="status" role="status">Загружаю примеры…</p>
       <div id="answer"></div>
       <div id="figures"></div>
-      <details>
+      <details id="events">
         <summary>События SSE</summary>
         <pre id="trace"></pre>
       </details>
@@ -75,23 +76,45 @@
   const figures = byId('figures');
   const trace = byId('trace');
   const live = byId('live');
-  live.hidden = !local;
+  const examples = byId('examples');
+  const events = byId('events');
+  const submit = live.querySelector('button');
+  let busy = false;
+  let started = false;
+  if (local) {
+    byId('upload-title').textContent = 'Запрос к локальной модели';
+    byId('upload-hint').hidden = true;
+  }
 
   function reset() {
     answer.replaceChildren();
     figures.replaceChildren();
     trace.textContent = '';
   }
+  function showQuote(data) {
+    const quote = document.createElement('blockquote');
+    quote.textContent = data.quote;
+    const meta = document.createElement('p');
+    meta.className = 'meta';
+    const source = data.ocr ? ' · распознано на скане' : data.verified ? ' · сверено с документом' : '';
+    meta.textContent = 'Страница ' + data.page + source;
+    answer.append(quote, meta);
+  }
+
+  function showPage(page, url) {
+    const figure = document.createElement('figure');
+    const caption = document.createElement('figcaption');
+    caption.textContent = 'Страница ' + page;
+    const view = document.createElement('img');
+    view.src = url;
+    view.alt = 'Страница ' + page + ' с подсвеченной цитатой';
+    figure.append(caption, view);
+    figures.append(figure);
+  }
+
   function show(event, data) {
     trace.textContent += event + ' ' + JSON.stringify(data) + '\n';
-    if (event === 'item') {
-      const quote = document.createElement('blockquote');
-      quote.textContent = data.quote;
-      const meta = document.createElement('p');
-      meta.className = 'meta';
-      meta.textContent = 'Страница ' + data.page + (data.verified ? ' · сверено с документом' : '');
-      answer.append(quote, meta);
-    }
+    if (event === 'item') showQuote(data);
     if (event === 'done') {
       if (data.not_found) answer.textContent = 'Подходящая цитата не найдена.';
       status.textContent = [data.model, 'Ответ ' + Math.round(data.latency_ms) + ' мс',
@@ -100,19 +123,12 @@
     if (event === 'error') throw new Error(data.error?.message || data.message || 'Ошибка сервиса');
   }
   function replay(entry, button) {
+    if (busy) return;
     reset();
-    for (const control of byId('examples').children) control.setAttribute('aria-pressed', String(control === button));
+    events.hidden = false;
+    for (const control of examples.children) control.setAttribute('aria-pressed', String(control === button));
     for (const {type, data} of entry.events) show(type, data);
-    for (const {page, image} of entry.previews) {
-      const figure = document.createElement('figure');
-      const caption = document.createElement('figcaption');
-      caption.textContent = 'Страница ' + page;
-      const view = document.createElement('img');
-      view.src = './' + image;
-      view.alt = 'Страница ' + page + ' с подсвеченной цитатой';
-      figure.append(caption, view);
-      figures.append(figure);
-    }
+    for (const {page, image} of entry.previews) showPage(page, './' + image);
   }
   async function json(response) {
     const data = await response.json();
@@ -141,31 +157,66 @@
     }
     if (!finished) throw new Error('Ответ сервиса оборвался.');
   }
+  async function askModel(data, question) {
+    status.textContent = 'Индексирую документ…';
+    const upload = await json(await fetch('/v1/documents', {method: 'POST', body: data}));
+    const deadline = Date.now() + 120000;
+    while (true) {
+      const job = await json(await fetch('/v1/jobs/' + encodeURIComponent(upload.job_id)));
+      if (job.status === 'done') break;
+      if (['failed', 'cancelled'].includes(job.status) || Date.now() >= deadline) {
+        throw new Error('Индексация не завершилась.');
+      }
+      await new Promise(resolve => setTimeout(resolve, 300));
+    }
+    status.textContent = 'Жду ответ модели…';
+    await stream(await fetch('/v1/extract', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({doc_id: upload.doc_id, prompt: question, stream: true})}));
+  }
+
+  async function searchDocument(file, question) {
+    status.textContent = 'Читаю документ…';
+    const {extractBrowser} = await import('./browser-search.js');
+    const result = await extractBrowser(file, question, message => { status.textContent = message; });
+    for (const item of result.items) showQuote(item);
+    for (const {page, jpeg} of result.page_previews) showPage(page, 'data:image/jpeg;base64,' + jpeg);
+    if (!result.items.length) answer.textContent = result.unreadable
+      ? 'В документе не удалось прочитать текст.'
+      : 'Подходящая цитата не найдена.';
+    status.textContent = 'Поиск в браузере завершён.';
+  }
+
   live.addEventListener('submit', async event => {
     event.preventDefault();
+    if (busy) return;
+    const data = new FormData(live);
+    const file = data.get('file');
+    const question = data.get('prompt').trim();
+    if (!question) {
+      status.textContent = 'Введите, что нужно найти.';
+      return;
+    }
+    if (!local && file.size > 20 * 1024 * 1024) {
+      status.textContent = 'Размер файла не должен превышать 20 МБ.';
+      return;
+    }
+    started = busy = submit.disabled = true;
+    for (const control of examples.children) {
+      control.disabled = true;
+      control.setAttribute('aria-pressed', 'false');
+    }
     reset();
-    const submit = live.querySelector('button');
-    submit.disabled = true;
+    events.hidden = !local;
     try {
-      status.textContent = 'Индексирую документ…';
-      const data = new FormData(live);
-      const upload = await json(await fetch('/v1/documents', {method: 'POST', body: data}));
-      const deadline = Date.now() + 120000;
-      while (true) {
-        const job = await json(await fetch('/v1/jobs/' + encodeURIComponent(upload.job_id)));
-        if (job.status === 'done') break;
-        if (['failed', 'cancelled'].includes(job.status) || Date.now() >= deadline) {
-          throw new Error('Индексация не завершилась.');
-        }
-        await new Promise(resolve => setTimeout(resolve, 300));
-      }
-      status.textContent = 'Жду ответ модели…';
-      await stream(await fetch('/v1/extract', {method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({doc_id: upload.doc_id, prompt: data.get('prompt'), stream: true})}));
+      if (local) await askModel(data, question);
+      else await searchDocument(file, question);
     } catch (error) {
-      status.textContent = error.message || 'Запрос прерван.';
+      status.textContent = !local && error instanceof TypeError
+        ? 'Не удалось загрузить обработчик файла. Проверьте подключение и повторите запрос.'
+        : error.message || 'Запрос прерван.';
     } finally {
-      submit.disabled = false;
+      busy = submit.disabled = false;
+      for (const control of examples.children) control.disabled = false;
     }
   });
 
@@ -175,11 +226,14 @@
       button.type = 'button';
       button.textContent = entry.title;
       button.setAttribute('aria-pressed', 'false');
+      button.disabled = busy;
       button.addEventListener('click', () => replay(entry, button));
-      byId('examples').append(button);
+      examples.append(button);
     }
-    byId('examples').firstElementChild?.click();
-  }).catch(() => { status.textContent = 'Запись примера недоступна.'; });
+    if (!started) examples.firstElementChild?.click();
+  }).catch(() => {
+    if (!started) status.textContent = 'Запись примера недоступна.';
+  });
 </script>
 </body>
 </html>
