@@ -5,48 +5,107 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>LLM Serve Bench — демо</title>
   <style>
-    :root { color-scheme: light; font-family: system-ui, sans-serif; color: #17243b; background: #edf2f7; }
+    :root {
+      color-scheme: dark;
+      font: 16px/1.5 system-ui, sans-serif;
+      --bg: #151513;
+      --panel: #1d1d1a;
+      --line: #454238;
+      --text: #f7f3e8;
+      --muted: #beb8ab;
+      --amber: #ffcb73;
+      --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+    }
     * { box-sizing: border-box; }
-    body { margin: 0; }
-    main { max-width: 1080px; margin: auto; padding: 32px clamp(14px, 4vw, 48px); }
-    header { margin-bottom: 22px; }
-    h1 { font-size: clamp(32px, 6vw, 56px); letter-spacing: -.05em; margin: 0; }
-    h2 { font-size: 19px; margin-top: 0; }
-    p { line-height: 1.55; }
-    a { color: #2251a3; }
-    .layout { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(300px, 1.5fr); gap: 16px; }
-    .card { padding: clamp(15px, 3vw, 24px); background: white; border: 1px solid #d6e0ed; border-radius: 13px; }
-    .stack { display: grid; gap: 10px; align-content: start; }
-    .status { min-height: 1.5em; color: #465974; }
+    body { margin: 0; color: var(--text); background: var(--bg); }
+    main { max-width: 1180px; margin: auto; padding: 0 clamp(16px, 4vw, 48px) 48px; }
+    .masthead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px; padding: 20px 0; border-bottom: 1px solid var(--line); }
+    .brand { display: flex; align-items: center; gap: 10px; font: 650 .92rem var(--mono); letter-spacing: -.045em; }
+    .brand::before { content: ''; width: 10px; height: 10px; background: var(--amber); }
+    nav { display: flex; flex-wrap: wrap; gap: 12px 20px; font-size: .88rem; }
+    .intro { padding: clamp(26px, 5vw, 58px) 0 24px; }
+    h1 { font-size: clamp(2.35rem, 6vw, 4.7rem); letter-spacing: -.065em; line-height: 1.03; margin: 0; }
+    h2 { font-size: 1.12rem; margin: 0; line-height: 1.35; }
+    .intro p { color: var(--muted); margin: 12px 0 0; max-width: 54ch; }
+    a { color: var(--amber); text-underline-offset: .2em; }
+    .scenarios { display: flex; flex-wrap: wrap; align-items: center; column-gap: 22px; row-gap: 12px; margin: 0 0 14px; }
+    #examples { display: flex; flex-wrap: wrap; gap: 7px; }
+    .card { min-width: 0; padding: clamp(15px, 3vw, 26px); background: var(--panel); border: 1px solid var(--line); border-radius: 5px; }
+    .telemetry { display: grid; grid-template-columns: minmax(240px, 1.3fr) minmax(220px, 1fr); gap: 20px; align-items: center; margin-bottom: 14px; }
+    .telemetry dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 12px 0 0; }
+    .telemetry dt { color: var(--muted); font-size: .82rem; }
+    .telemetry dd { color: var(--amber); font: 650 clamp(.96rem, 2vw, 1.5rem) var(--mono); margin: 5px 0 0; overflow-wrap: anywhere; }
+    .timing { min-width: 0; padding-left: 20px; border-left: 1px solid var(--line); }
+    .timing-bar { width: 100%; height: 8px; background: #a6733d; overflow: hidden; border-radius: 2px; margin: 10px 0; }
+    .timing-bar span { display: block; width: 0; height: 100%; background: var(--amber); }
+    .timing-labels { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .79rem; }
+    .timing-labels span::before { content: ''; display: inline-block; vertical-align: .04em; width: .66em; height: .66em; margin-right: .4em; background: var(--amber); }
+    .timing-labels span + span::before { background: #a6733d; }
+    .layout { display: grid; grid-template-columns: minmax(220px, .75fr) minmax(0, 1.7fr); gap: 14px; align-items: start; }
+    .stack { display: grid; gap: 10px; }
+    .status { min-height: 1.5em; color: var(--muted); margin: 12px 0; }
     button, input, textarea { font: inherit; }
-    button { padding: 9px 13px; border: 1px solid #2859a6; border-radius: 8px; background: #fff; color: #1b4387; cursor: pointer; }
-    button[aria-pressed=true], button[type=submit] { background: #23549e; color: white; }
+    button, input::file-selector-button { padding: 8px 12px; border: 1px solid var(--line); border-radius: 4px; background: #27251f; color: var(--text); cursor: pointer; }
+    button:hover, input::file-selector-button:hover { border-color: var(--amber); }
+    button[aria-pressed=true] { border-color: var(--amber); color: var(--amber); background: #352b1e; }
+    button[type=submit] { background: var(--amber); color: #21180d; border-color: var(--amber); font-weight: 700; }
+    button[type=submit]:hover { background: #ffe1aa; }
     button:disabled { opacity: .6; }
-    textarea { width: 100%; padding: 9px; border: 1px solid #aebed4; border-radius: 8px; }
-    form { margin-top: 19px; }
-    blockquote { margin: 12px 0 6px; border-left: 3px solid #6591de; padding: 6px 12px; line-height: 1.55; white-space: pre-line; }
-    .meta { color: #465974; font-size: .9rem; }
+    :focus-visible { outline: 2px solid var(--amber); outline-offset: 3px; }
+    label { font-size: .9rem; font-weight: 650; }
+    input[type=file] { min-width: 0; width: 100%; color: var(--muted); font-size: .85rem; }
+    input::file-selector-button { margin-right: 7px; }
+    textarea { width: 100%; color: var(--text); background: var(--bg); padding: 9px; border: 1px solid var(--line); border-radius: 4px; resize: vertical; }
+    blockquote { margin: 12px 0 6px; border-left: 2px solid var(--amber); padding: 6px 12px; white-space: pre-line; }
+    .meta { color: var(--muted); font-size: .88rem; margin: 0; }
     figure { margin: 18px 0 0; }
-    img { display: block; width: 100%; margin-top: 6px; border: 1px solid #d6e0ed; border-radius: 8px; }
-    pre { max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .8rem; }
+    figcaption { color: var(--muted); font: .81rem var(--mono); }
+    img { display: block; width: 100%; margin-top: 7px; border: 1px solid var(--line); border-radius: 4px; }
+    #events { border-top: 1px solid var(--line); margin-top: 20px; padding-top: 12px; }
+    summary { cursor: pointer; color: var(--amber); font: .9rem var(--mono); }
+    pre { max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: .8rem/1.6 var(--mono); }
     [hidden] { display: none !important; }
-    @media (max-width: 690px) { .layout { grid-template-columns: 1fr; } }
+    @media (max-width: 700px) {
+      .layout, .telemetry { grid-template-columns: 1fr; }
+      .timing { padding-left: 0; border-left: 0; padding-top: 12px; border-top: 1px solid var(--line); }
+    }
   </style>
 </head>
 <body>
 <main>
-  <header>
-    <h1>LLM Serve Bench</h1>
-    <p>Загрузка документа, очередь индексации и поток проверяемых цитат от модели.</p>
-    <a href="./lease.pdf">Учебный договор PDF</a>
-    · <a href="https://github.com/KA3UHO/llm-serve-bench">Репозиторий</a>
+  <header class="masthead">
+    <span class="brand">LLM Serve Bench</span>
+    <nav aria-label="Материалы проекта">
+      <a href="./lease.pdf">Учебный договор PDF</a>
+      <a href="https://github.com/KA3UHO/llm-serve-bench/blob/main/docs/VERIFICATION.md">Результаты тестов</a>
+      <a href="https://github.com/KA3UHO/llm-serve-bench">Репозиторий</a>
+    </nav>
   </header>
+  <div class="intro">
+    <h1>Панель инференса</h1>
+    <p>Выберите запрос к договору, чтобы увидеть задержку модели и события сервиса.</p>
+  </div>
+  <section class="scenarios" aria-labelledby="questions-title">
+    <h2 id="questions-title">Запросы к договору</h2>
+    <div id="examples" role="group" aria-labelledby="questions-title"></div>
+  </section>
+  <section class="card telemetry" id="telemetry" aria-labelledby="metrics-title" hidden>
+    <div>
+      <h2 id="metrics-title">Запись ответа модели</h2>
+      <dl>
+        <div><dt>Модель</dt><dd id="metric-model"></dd></div>
+        <div><dt>Первый токен</dt><dd id="metric-first"></dd></div>
+        <div><dt>Полный ответ</dt><dd id="metric-total"></dd></div>
+      </dl>
+    </div>
+    <div class="timing" id="timing" aria-hidden="true">
+      <p class="meta">Время запроса</p>
+      <div class="timing-bar"><span id="timing-first"></span></div>
+      <div class="timing-labels"><span>До первого токена</span><span>После первого токена</span></div>
+    </div>
+  </section>
   <div class="layout">
-    <section class="card" aria-labelledby="questions-title">
-      <h2 id="questions-title">Запросы к учебному договору</h2>
-      <div id="examples" class="stack"></div>
-      <p class="meta">В опубликованном демо показаны записи ответов реального сервиса.</p>
-      <form id="live" class="stack">
+    <form id="live" class="card stack" aria-labelledby="upload-title">
         <h2 id="upload-title">Свой документ</h2>
         <p id="upload-hint" class="meta">Поиск по тексту и распознавание сканов работают в браузере. Файл до 20 МБ и запрос остаются на вашем устройстве.</p>
         <label for="document">Файл PDF, PNG или JPEG</label>
@@ -54,17 +113,16 @@
         <label for="prompt">Запрос</label>
         <textarea id="prompt" name="prompt" rows="3" maxlength="4000" required></textarea>
         <button type="submit">Найти цитату</button>
-      </form>
-    </section>
+    </form>
     <section class="card" aria-labelledby="answer-title">
       <h2 id="answer-title">Ответ</h2>
       <p id="status" class="status" role="status">Загружаю примеры…</p>
       <div id="answer"></div>
-      <div id="figures"></div>
       <details id="events">
-        <summary>События SSE</summary>
+        <summary id="event-summary">События SSE</summary>
         <pre id="trace"></pre>
       </details>
+      <div id="figures"></div>
     </section>
   </div>
 </main>
@@ -78,9 +136,12 @@
   const live = byId('live');
   const examples = byId('examples');
   const events = byId('events');
+  const telemetry = byId('telemetry');
+  const metricFormat = new Intl.NumberFormat('ru-RU');
   const submit = live.querySelector('button');
   let busy = false;
   let started = false;
+  let eventCount = 0;
   if (local) {
     byId('upload-title').textContent = 'Запрос к локальной модели';
     byId('upload-hint').hidden = true;
@@ -90,6 +151,9 @@
     answer.replaceChildren();
     figures.replaceChildren();
     trace.textContent = '';
+    byId('event-summary').textContent = 'События SSE';
+    telemetry.hidden = true;
+    eventCount = 0;
   }
   function showQuote(data) {
     const quote = document.createElement('blockquote');
@@ -114,11 +178,20 @@
 
   function show(event, data) {
     trace.textContent += event + ' ' + JSON.stringify(data) + '\n';
+    byId('event-summary').textContent = 'События SSE · ' + ++eventCount;
     if (event === 'item') showQuote(data);
     if (event === 'done') {
       if (data.not_found) answer.textContent = 'Подходящая цитата не найдена.';
-      status.textContent = [data.model, 'Ответ ' + Math.round(data.latency_ms) + ' мс',
-        data.ttft_ms != null ? 'Первый токен ' + Math.round(data.ttft_ms) + ' мс' : ''].filter(Boolean).join(' · ');
+      byId('metric-model').textContent = data.model;
+      byId('metric-first').textContent = data.ttft_ms == null ? '—' : metricFormat.format(Math.round(data.ttft_ms)) + ' мс';
+      byId('metric-total').textContent = metricFormat.format(Math.round(data.latency_ms)) + ' мс';
+      const withTiming = data.ttft_ms != null && data.latency_ms > 0;
+      byId('timing').hidden = !withTiming;
+      if (withTiming) {
+        byId('timing-first').style.width = Math.min(100, 100 * data.ttft_ms / data.latency_ms) + '%';
+      }
+      telemetry.hidden = false;
+      status.textContent = 'Ответ получен.';
     }
     if (event === 'error') throw new Error(data.error?.message || data.message || 'Ошибка сервиса');
   }
@@ -126,6 +199,7 @@
     if (busy) return;
     reset();
     events.hidden = false;
+    byId('metrics-title').textContent = 'Запись ответа модели';
     for (const control of examples.children) control.setAttribute('aria-pressed', String(control === button));
     for (const {type, data} of entry.events) show(type, data);
     for (const {page, image} of entry.previews) showPage(page, './' + image);
@@ -207,6 +281,7 @@
     }
     reset();
     events.hidden = !local;
+    if (local) byId('metrics-title').textContent = 'Локальный запрос к модели';
     try {
       if (local) await askModel(data, question);
       else await searchDocument(file, question);
