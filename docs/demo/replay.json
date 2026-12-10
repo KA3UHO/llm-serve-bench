@@ -1,0 +1,199 @@
+{
+  "cases": [
+    {
+      "title": "Залог",
+      "prompt": "Что сказано про залог?",
+      "events": [
+        {
+          "type": "progress",
+          "data": {
+            "stage": "queued",
+            "job_id": "4de9260d55f94b8f9863aee4012bd73a"
+          }
+        },
+        {
+          "type": "progress",
+          "data": {
+            "stage": "index",
+            "cached": true
+          }
+        },
+        {
+          "type": "progress",
+          "data": {
+            "stage": "extract"
+          }
+        },
+        {
+          "type": "item",
+          "data": {
+            "index": 0,
+            "summary": "Залог в размере 30000 рублей вносится Арендатором при подписании договора и возвращается в течение 10 дней после окончания аренды при отсутствии повреждений имущества.",
+            "quote": "При подписании договора Арендатор вносит залог в размере 30000 рублей. Залог возвращается в течение 10 дней после окончания аренды при отсутствии повреждений имущества.",
+            "page": 2,
+            "bboxes": [
+              [
+                2,
+                [
+                  50.0,
+                  157.5030059814453,
+                  501.7808532714844,
+                  192.02894592285156
+                ]
+              ]
+            ],
+            "verified": true
+          }
+        },
+        {
+          "type": "done",
+          "data": {
+            "count": 1,
+            "not_found": false,
+            "request_id": "6d063ccb02c24697b90c5b6c8f245c95",
+            "latency_ms": 513.19,
+            "ttft_ms": 70.3,
+            "backend": "ollama:qwen3:1.7b",
+            "model": "qwen3:1.7b"
+          }
+        }
+      ],
+      "previews": [
+        {
+          "page": 2,
+          "image": "example-1-page-2.webp"
+        }
+      ]
+    },
+    {
+      "title": "Срок аренды",
+      "prompt": "Какой срок аренды?",
+      "events": [
+        {
+          "type": "progress",
+          "data": {
+            "stage": "queued",
+            "job_id": "0bcae971ad5c421d8e9fe69f2a8a9791"
+          }
+        },
+        {
+          "type": "progress",
+          "data": {
+            "stage": "index",
+            "cached": true
+          }
+        },
+        {
+          "type": "progress",
+          "data": {
+            "stage": "extract"
+          }
+        },
+        {
+          "type": "item",
+          "data": {
+            "index": 0,
+            "summary": "Срок аренды составляет 11 месяцев с даты подписания акта приёма и передачи квартиры.",
+            "quote": "Срок аренды составляет 11 месяцев с даты подписания акта приёма и передачи квартиры.",
+            "page": 1,
+            "bboxes": [
+              [
+                1,
+                [
+                  50.0,
+                  236.0030059814453,
+                  520.8328247070312,
+                  248.2790069580078
+                ]
+              ]
+            ],
+            "verified": true
+          }
+        },
+        {
+          "type": "done",
+          "data": {
+            "count": 1,
+            "not_found": false,
+            "request_id": "5ddea9f0a8ca48f2b31b73a2b0c36cf0",
+            "latency_ms": 505.42,
+            "ttft_ms": 72.84,
+            "backend": "ollama:qwen3:1.7b",
+            "model": "qwen3:1.7b"
+          }
+        }
+      ],
+      "previews": [
+        {
+          "page": 1,
+          "image": "example-2-page-1.webp"
+        }
+      ]
+    },
+    {
+      "title": "Ежемесячная оплата",
+      "prompt": "Какая ежемесячная арендная плата?",
+      "events": [
+        {
+          "type": "progress",
+          "data": {
+            "stage": "queued",
+            "job_id": "c020c2b2e951420fa337e25f42fe8cf4"
+          }
+        },
+        {
+          "type": "progress",
+          "data": {
+            "stage": "index",
+            "cached": true
+          }
+        },
+        {
+          "type": "progress",
+          "data": {
+            "stage": "extract"
+          }
+        },
+        {
+          "type": "item",
+          "data": {
+            "index": 0,
+            "summary": "Ежемесячная арендная плата составляет 45000 рублей.",
+            "quote": "Ежемесячная арендная плата составляет 45000 рублей и вносится не позднее 5 числа текущего месяца банковским переводом на счёт Арендодателя.",
+            "page": 2,
+            "bboxes": [
+              [
+                2,
+                [
+                  50.0,
+                  105.50300598144531,
+                  498.98681640625,
+                  128.90394592285156
+                ]
+              ]
+            ],
+            "verified": true
+          }
+        },
+        {
+          "type": "done",
+          "data": {
+            "count": 1,
+            "not_found": false,
+            "request_id": "32b1d29cc9aa403aaf8c111f0bcad01d",
+            "latency_ms": 372.87,
+            "ttft_ms": 65.35,
+            "backend": "ollama:qwen3:1.7b",
+            "model": "qwen3:1.7b"
+          }
+        }
+      ],
+      "previews": [
+        {
+          "page": 2,
+          "image": "example-3-page-2.webp"
+        }
+      ]
+    }
+  ]
+}

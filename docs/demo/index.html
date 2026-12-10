@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LLM Serve Bench — демо</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, sans-serif; color: #17243b; background: #edf2f7; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { max-width: 1080px; margin: auto; padding: 32px clamp(14px, 4vw, 48px); }
+    header { margin-bottom: 22px; }
+    h1 { font-size: clamp(32px, 6vw, 56px); letter-spacing: -.05em; margin: 0; }
+    h2 { font-size: 19px; margin-top: 0; }
+    p { line-height: 1.55; }
+    a { color: #2251a3; }
+    .layout { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(300px, 1.5fr); gap: 16px; }
+    .card { padding: clamp(15px, 3vw, 24px); background: white; border: 1px solid #d6e0ed; border-radius: 13px; }
+    .stack { display: grid; gap: 10px; align-content: start; }
+    .status { min-height: 1.5em; color: #465974; }
+    button, input, textarea { font: inherit; }
+    button { padding: 9px 13px; border: 1px solid #2859a6; border-radius: 8px; background: #fff; color: #1b4387; cursor: pointer; }
+    button[aria-pressed=true], button[type=submit] { background: #23549e; color: white; }
+    button:disabled { opacity: .6; }
+    textarea { width: 100%; padding: 9px; border: 1px solid #aebed4; border-radius: 8px; }
+    form { margin-top: 19px; }
+    blockquote { margin: 12px 0 6px; border-left: 3px solid #6591de; padding: 6px 12px; line-height: 1.55; white-space: pre-line; }
+    .meta { color: #465974; font-size: .9rem; }
+    figure { margin: 18px 0 0; }
+    img { display: block; width: 100%; margin-top: 6px; border: 1px solid #d6e0ed; border-radius: 8px; }
+    pre { max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .8rem; }
+    [hidden] { display: none !important; }
+    @media (max-width: 690px) { .layout { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>LLM Serve Bench</h1>
+    <p>Загрузка документа, очередь индексации и поток проверяемых цитат от модели.</p>
+    <a href="./lease.pdf">Учебный договор PDF</a>
+    · <a href="https://github.com/KA3UHO/llm-serve-bench">Репозиторий</a>
+  </header>
+  <div class="layout">
+    <section class="card" aria-labelledby="questions-title">
+      <h2 id="questions-title">Запросы к учебному договору</h2>
+      <div id="examples" class="stack"></div>
+      <p class="meta">В опубликованном демо показаны записи ответов реального сервиса.</p>
+      <form id="live" class="stack" hidden>
+        <h2>Запрос к локальной модели</h2>
+        <label for="document">Файл PDF, PNG или JPEG</label>
+        <input id="document" name="file" type="file" accept=".pdf,.png,.jpg,.jpeg" required>
+        <label for="prompt">Запрос</label>
+        <textarea id="prompt" name="prompt" rows="3" maxlength="4000" required></textarea>
+        <button type="submit">Найти цитату</button>
+      </form>
+    </section>
+    <section class="card" aria-labelledby="answer-title">
+      <h2 id="answer-title">Ответ</h2>
+      <p id="status" class="status" role="status">Загружаю примеры…</p>
+      <div id="answer"></div>
+      <div id="figures"></div>
+      <details>
+        <summary>События SSE</summary>
+        <pre id="trace"></pre>
+      </details>
+    </section>
+  </div>
+</main>
+<script>
+  const byId = id => document.getElementById(id);
+  const local = ['127.0.0.1', 'localhost'].includes(location.hostname) && location.pathname.startsWith('/demo');
+  const status = byId('status');
+  const answer = byId('answer');
+  const figures = byId('figures');
+  const trace = byId('trace');
+  const live = byId('live');
+  live.hidden = !local;
+
+  function reset() {
+    answer.replaceChildren();
+    figures.replaceChildren();
+    trace.textContent = '';
+  }
+  function show(event, data) {
+    trace.textContent += event + ' ' + JSON.stringify(data) + '\n';
+    if (event === 'item') {
+      const quote = document.createElement('blockquote');
+      quote.textContent = data.quote;
+      const meta = document.createElement('p');
+      meta.className = 'meta';
+      meta.textContent = 'Страница ' + data.page + (data.verified ? ' · сверено с документом' : '');
+      answer.append(quote, meta);
+    }
+    if (event === 'done') {
+      if (data.not_found) answer.textContent = 'Подходящая цитата не найдена.';
+      status.textContent = [data.model, 'Ответ ' + Math.round(data.latency_ms) + ' мс',
+        data.ttft_ms != null ? 'Первый токен ' + Math.round(data.ttft_ms) + ' мс' : ''].filter(Boolean).join(' · ');
+    }
+    if (event === 'error') throw new Error(data.error?.message || data.message || 'Ошибка сервиса');
+  }
+  function replay(entry, button) {
+    reset();
+    for (const control of byId('examples').children) control.setAttribute('aria-pressed', String(control === button));
+    for (const {type, data} of entry.events) show(type, data);
+    for (const {page, image} of entry.previews) {
+      const figure = document.createElement('figure');
+      const caption = document.createElement('figcaption');
+      caption.textContent = 'Страница ' + page;
+      const view = document.createElement('img');
+      view.src = './' + image;
+      view.alt = 'Страница ' + page + ' с подсвеченной цитатой';
+      figure.append(caption, view);
+      figures.append(figure);
+    }
+  }
+  async function json(response) {
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error?.message || 'HTTP ' + response.status);
+    return data;
+  }
+  async function stream(response) {
+    if (!response.ok) await json(response);
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let pending = '';
+    let finished = false;
+    for (;;) {
+      const {done, value} = await reader.read();
+      pending += decoder.decode(value, {stream: !done});
+      const frames = pending.split(/\r?\n\r?\n/);
+      pending = frames.pop();
+      for (const frame of frames) {
+        const lines = frame.split(/\r?\n/);
+        const event = lines.find(line => line.startsWith('event:'))?.slice(6).trim();
+        const data = lines.filter(line => line.startsWith('data:')).map(line => line.slice(5).trimStart()).join('\n');
+        if (event && data) show(event, JSON.parse(data));
+        finished ||= event === 'done';
+      }
+      if (done) break;
+    }
+    if (!finished) throw new Error('Ответ сервиса оборвался.');
+  }
+  live.addEventListener('submit', async event => {
+    event.preventDefault();
+    reset();
+    const submit = live.querySelector('button');
+    submit.disabled = true;
+    try {
+      status.textContent = 'Индексирую документ…';
+      const data = new FormData(live);
+      const upload = await json(await fetch('/v1/documents', {method: 'POST', body: data}));
+      const deadline = Date.now() + 120000;
+      while (true) {
+        const job = await json(await fetch('/v1/jobs/' + encodeURIComponent(upload.job_id)));
+        if (job.status === 'done') break;
+        if (['failed', 'cancelled'].includes(job.status) || Date.now() >= deadline) {
+          throw new Error('Индексация не завершилась.');
+        }
+        await new Promise(resolve => setTimeout(resolve, 300));
+      }
+      status.textContent = 'Жду ответ модели…';
+      await stream(await fetch('/v1/extract', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({doc_id: upload.doc_id, prompt: data.get('prompt'), stream: true})}));
+    } catch (error) {
+      status.textContent = error.message || 'Запрос прерван.';
+    } finally {
+      submit.disabled = false;
+    }
+  });
+
+  fetch('./replay.json').then(json).then(data => {
+    for (const entry of data.cases) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = entry.title;
+      button.setAttribute('aria-pressed', 'false');
+      button.addEventListener('click', () => replay(entry, button));
+      byId('examples').append(button);
+    }
+    byId('examples').firstElementChild?.click();
+  }).catch(() => { status.textContent = 'Запись примера недоступна.'; });
+</script>
+</body>
+</html>
